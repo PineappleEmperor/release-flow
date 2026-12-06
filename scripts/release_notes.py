@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import commit_summary as cs  # same classifier the PR body uses
 
 MERGE = re.compile(r"^Merge pull request #(?P<pr>\d+) ")
+MERGE_BRANCH = re.compile(r"^Merge (?:(?:remote-tracking )?branch|tag|commit) ")
 ORDER = cs.ORDER
 HEADINGS = {key: f"## {title}" for key, title in cs.HEADINGS.items()}
 EMPTY_RANGE = cs.EMPTY_RANGE
@@ -108,11 +109,17 @@ def build(
     groups: dict[str, list[str]] = {k: [] for k in ORDER}
     seen: set[tuple[str, str]] = set()
 
-    for line in _git("log", "--reverse", "--format=%H%x00%s", rev_range).splitlines():
+    for line in _git(
+        "log", "--no-merges", "--reverse", "--format=%H%x00%s", rev_range
+    ).splitlines():
         if "\0" not in line:
             continue
         sha, subject = line.split("\0", 1)
-        if MERGE.match(subject) or cs.BUMP.match(subject):
+        if (
+            MERGE.match(subject)
+            or MERGE_BRANCH.match(subject)
+            or cs.BUMP.match(subject)
+        ):
             continue
         key, desc = cs.classify(subject)
         if (key, desc) in seen:  # a rebase can replay a subject verbatim

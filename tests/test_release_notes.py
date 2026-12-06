@@ -49,6 +49,29 @@ def test_merge_commits_and_version_bumps_are_dropped(monkeypatch) -> None:
     assert "bump manifest version" not in out
 
 
+def test_branch_sync_merges_are_dropped(monkeypatch) -> None:
+    """Branch-sync and other non-PR merge subjects must not leak into Other."""
+    git_calls: list[tuple[str, ...]] = []
+    log = (
+        "aaa\x00Merge branch 'main' into feat/foo\n"
+        "bbb\x00Merge remote-tracking branch 'origin/main'\n"
+        "ccc\x00fix: a real change"
+    )
+
+    def fake_git(*args: str) -> str:
+        git_calls.append(args)
+        return log
+
+    monkeypatch.setattr(rn, "_git", fake_git)
+    monkeypatch.setattr(rn, "pr_for", lambda sha, head: None)
+    out = rn.build("v1..HEAD")
+    assert git_calls and "--no-merges" in git_calls[0]
+    assert "a real change" in out
+    assert "Merge branch" not in out
+    assert "Merge remote-tracking branch" not in out
+    assert "## 📦 Other" not in out
+
+
 def test_compare_link_appended(monkeypatch) -> None:
     """Every surveyed HACS repo ends with a full-changelog compare link."""
     monkeypatch.setattr(rn, "_git", lambda *a: "aaa\x00feat: thing")
